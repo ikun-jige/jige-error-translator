@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>鸡哥报错人话翻译器</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; background: #fff7e0; color: #26221a; min-height: 100vh; padding: 20px 14px 36px; }
+  .wrap { max-width: 720px; margin: 0 auto; }
+  header { text-align: center; margin-bottom: 16px; }
+  header img { width: 96px; height: 96px; object-fit: cover; border-radius: 50%; border: 3px solid #f5b301; }
+  h1 { font-size: 28px; margin: 10px 0 6px; }
+  .sub { color: #6b6250; font-size: 15px; line-height: 1.6; }
+  .card { background: #fff; border: 2px solid #f0dfae; border-radius: 16px; padding: 16px; margin-bottom: 14px; }
+  textarea { width: 100%; min-height: 160px; border: 2px solid #e8dcc0; border-radius: 12px; padding: 12px; font-size: 14px; line-height: 1.6; resize: vertical; font-family: ui-monospace, Menlo, Consolas, monospace; }
+  textarea:focus { outline: 2px solid #f5b301; border-color: transparent; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
+  .btn { flex: 1; min-width: 110px; background: #f5b301; color: #26221a; border: none; border-radius: 12px; padding: 13px 10px; font-size: 16px; font-weight: 700; cursor: pointer; }
+  .btn:active { transform: scale(.98); }
+  .btn.ghost { background: #fff; border: 2px solid #e8dcc0; font-weight: 600; font-size: 14px; }
+  #result { display: none; }
+  .grade { text-align: center; padding: 8px 0 4px; }
+  .grade .big { font-size: 30px; font-weight: 800; }
+  .grade .score { color: #6b6250; margin-top: 4px; font-size: 15px; }
+  .human { background: #fff7e0; border-radius: 12px; padding: 14px; font-size: 16px; line-height: 1.7; margin: 12px 0; }
+  h2 { font-size: 17px; margin: 16px 0 8px; }
+  ol, ul { padding-left: 22px; line-height: 1.9; font-size: 15px; }
+  .report { background: #26221a; color: #ffe9a8; border-radius: 12px; padding: 12px; white-space: pre-wrap; word-break: break-word; font-size: 14px; line-height: 1.7; max-height: 280px; overflow: auto; user-select: text; }
+  .tip { color: #6b6250; font-size: 13px; line-height: 1.7; text-align: center; margin-top: 6px; }
+  .warn { color: #a33; font-size: 13px; line-height: 1.6; margin-top: 8px; }
+  footer { text-align: center; margin-top: 18px; font-size: 14px; }
+  footer a { color: #b97f00; font-weight: 700; text-decoration: none; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <img src="logo.jpg" alt="鸡哥">
+    <h1>鸡哥报错人话翻译器</h1>
+    <p class="sub">报错看不懂，先别砸键盘。<br>贴进来，本鸡翻成人话，再告诉你第一步查哪。</p>
+  </header>
+
+  <div class="card">
+    <textarea id="input" placeholder="把报错原文贴到这里……"></textarea>
+    <p class="warn">贴之前先删密钥、密码、token。本页纯本地计算，不联网不存储，战报还会自动遮罩疑似密钥。</p>
+    <div class="row">
+      <button class="btn" id="analyzeBtn">翻成人话</button>
+      <button class="btn ghost" id="clearBtn">清空</button>
+    </div>
+    <div class="row">
+      <button class="btn ghost" data-ex="cors">示例：跨域</button>
+      <button class="btn ghost" data-ex="rate">示例：429</button>
+      <button class="btn ghost" data-ex="conn">示例：连不上</button>
+    </div>
+    <p class="tip" id="hint"></p>
+  </div>
+
+  <div class="card" id="result">
+    <div class="grade">
+      <div class="big" id="diagName"></div>
+      <div class="score" id="diagScore"></div>
+    </div>
+    <div class="human" id="humanText"></div>
+    <h2>三步排查，先查这三样</h2>
+    <ol id="steps"></ol>
+    <div id="othersWrap" style="display:none">
+      <h2>还顺带命中</h2>
+      <ul id="others"></ul>
+    </div>
+    <h2>求助战报（贴群里问人用）</h2>
+    <div class="report" id="report"></div>
+    <div class="row">
+      <button class="btn" id="copyBtn">复制战报</button>
+    </div>
+    <p class="tip" id="copyTip"></p>
+  </div>
+
+  <footer>
+    <p>鸡哥出品 · <a href="https://x.com/CyberJige" target="_blank" rel="noopener">@CyberJige</a></p>
+  </footer>
+</div>
+
+<script>
+var RULES = [
+  { id:"cors", name:"跨域拦截", score:3,
+    re:/cors|access-control-allow-origin|blocked by cors/i,
+    human:"不是你代码写错了，是浏览器把跨域请求拦在门外：前端和接口不在一个域名下，服务器又没点头放行。",
+    steps:["看接口是不是你自己的：是自己的就在服务器加 Access-Control-Allow-Origin 放行你的域名","不是自己的就走自己后端转发，别在前端硬刚","本地开发先用代理（proxy）把请求转过去，别关浏览器安全设置"] },
+  { id:"rate", name:"被限流了", score:2,
+    re:/\b429\b|rate.?limit|too many requests|quota exceeded/i,
+    human:"你请求太密了，对方把你按住：不是挂了，是让你慢点，或者额度用完了。",
+    steps:["先停手等一会再试，别循环重试越刷越封","看响应头 Retry-After 或文档里的限额数字","加缓存和退避重试，别每次刷新都打满接口"] },
+  { id:"auth", name:"鉴权失败", score:3,
+    re:/\b401\b|\b403\b|unauthorized|forbidden|invalid api key|authentication failed|invalid token/i,
+    human:"门卫不认你：要么没带钥匙（token），要么钥匙过期、写错，或者这把钥匙没这个门的权限。",
+    steps:["确认请求头里真的带了 token，格式对不对（Bearer 后面有没有空格）","去后台看钥匙有没有过期、被删、额度用完","401 是没认出你，403 是认出你但不让进，查的方向不一样"] },
+  { id:"conn", name:"连不上", score:4,
+    re:/econnrefused|etimedout|connection refused|network error|fetch failed|err_connection/i,
+    human:"电话打过去没人接：目标服务没在跑、端口写错，或者中间网络不通。请求根本没到对方手里。",
+    steps:["先确认服务真的启动了，端口号和你写的对不对","本机服务别把 localhost 和 127.0.0.1 混着用，容器里更别用 localhost 指宿主机","curl 一下目标地址，能通再查代码，不能通先查网络和防火墙"] },
+  { id:"ssl", name:"证书出问题", score:4,
+    re:/certificate|self-signed|ssl|tls handshake|cert_/i,
+    human:"对方的身份证对不上：证书过期、域名不匹配，或者用了自签证书，浏览器/客户端不敢信。",
+    steps:["看证书过期时间，过期就续，别想着绕过校验上生产","确认访问的域名在证书覆盖范围内","本地自签要在客户端显式信任，生产环境换正规证书"] },
+  { id:"memory", name:"爆内存了", score:5,
+    re:/out of memory|\boom\b|heap out|memory limit|killed.*memory/i,
+    human:"吃太撑了：程序把内存吃光被系统宰了。常见于一次读大文件、死循环攒数据、缓存只进不出。",
+    steps:["先看是不是一次加载了超大文件或超大查询结果，改成分批/流式","查有没有无限增长的数组、缓存、事件监听没释放","临时调大内存只是续命，找到谁在吃才是治病"] },
+  { id:"port", name:"端口被占了", score:2,
+    re:/eaddrinuse|address already in use|port .* already/i,
+    human:"你要的座位有人坐了：这个端口已经被另一个进程占着，多半是你上次的服务没关干净。",
+    steps:["查谁占着这个端口，是自己的旧进程就关掉","或者换一个空闲端口先跑起来","关终端不等于关服务，确认进程真的退出了"] },
+  { id:"permission", name:"没权限", score:3,
+    re:/permission denied|eacces|access denied|operation not permitted/i,
+    human:"门锁着，你没钥匙：文件、目录或者系统操作不让你碰。不是代码逻辑错，是身份不够。",
+    steps:["看是哪个路径没权限，确认运行用户对它有没有读写权","别一上来就 sudo/chmod 777，先给最小需要的权限","容器里注意挂载目录的属主和容器内用户对不对得上"] },
+  { id:"notfound", name:"找不到", score:1,
+    re:/\b404\b|not found|enoent|no such file/i,
+    human:"你要的东西不在那：地址写错、文件被挪走了，或者还没生成。小毛病，先核对拼写。",
+    steps:["把 URL/路径逐字核对一遍，大小写和多余斜杠都算","确认文件/接口真的存在，是不是还没部署或没生成","相对路径看当前工作目录在哪，别以为它在你想的地方"] },
+  { id:"syntax", name:"语法写错了", score:1,
+    re:/syntaxerror|unexpected token|parse error|unexpected end/i,
+    human:"话没说利索：括号、引号、逗号之类的小件写错了，程序读到一半懵了。",
+    steps:["看报错指的那一行和上一行，十有八九是上一行少了符号","把那段单独拎出来检查括号引号配对","JSON 报错先拿去格式化一遍，错在哪一目了然"] },
+  { id:"undefined", name:"空值翻车", score:2,
+    re:/undefined is not|cannot read propert|null is not|is not a function|typeerror/i,
+    human:"你对着空气操作了：某个变量是空的（undefined/null），你还去读它的属性或当函数调用。",
+    steps:["顺着报错行往上找，这个变量是哪来的、哪一步变空的","接口返回先看真实数据，别按想象的结构取值","加空值判断是止血，找到为什么空才是治病"] },
+  { id:"conflict", name:"撞车了", score:3,
+    re:/merge conflict|conflict.*already exists|already exists|duplicate key|unique constraint/i,
+    human:"两边写了同一处，或者你要建的东西已经有了：合并冲突、重复键、重名，都是撞车。",
+    steps:["合并冲突就打开文件逐处选保留哪边，别整文件乱选","重复键先查是不是重复提交、重复执行","重名就换名或先确认旧的能不能删，别盲删"] },
+  { id:"timeout", name:"等超时了", score:3,
+    re:/timeout|timed out|deadline exceeded|gateway timeout|\b504\b/i,
+    human:"等太久没等到：对方太慢、卡住了，或者你的等待上限设得太短。请求可能还在跑，别急着重发。",
+    steps:["先确认对方服务活着、慢在哪一段","非幂等操作超时后先查结果，别直接重发造成重复","该调超时就调，但先治慢，调大只是把等待拉长"] },
+  { id:"server", name:"服务器自己崩了", score:4,
+    re:/\b500\b|internal server error|\b502\b|\b503\b|bad gateway|service unavailable/i,
+    human:"这次锅在对面：服务器内部出错或暂时不可用，你的请求大概率没毛病。",
+    steps:["隔一会重试一次，还崩就看对方状态页/公告","是自己的服务就去看服务器日志，前端猜没用","502/503 多半是后端进程挂了或在重启"] }
+];
+var UNKNOWN = { id:"unknown", name:"未知报错", score:2,
+  human:"这串本鸡没认出来。别慌，报错的精华通常在第一行和状态码里，把这两样看清，问题就小一半。",
+  steps:["只看第一行：它说的是谁、什么错，后面的堆栈是案发现场","找状态码或错误码（404、500 那种），拿它去搜","把报错原文+你刚做了什么一起贴出来问人，别只贴截图"] };
+var EXAMPLES = {
+  cors: "Access to fetch at 'https://api.example.com/data' from origin 'http://localhost:5173' has been blocked by CORS policy: No 'Access-Control-Allow-Origin' header is present on the requested resource.",
+  rate: "HTTP 429 Too Many Requests: rate limit exceeded, retry after 60s",
+  conn: "Error: connect ECONNREFUSED 127.0.0.1:3000"
+};
+function mask(s) {
+  return s.replace(/sk-[A-Za-z0-9_-]{6,}/g, "sk-***")
+          .replace(/Bearer\s+[A-Za-z0-9._-]{6,}/gi, "Bearer ***")
+          .replace(/(api[_-]?key|token|password|secret)\s*[:=]\s*\S+/gi, "$1=***");
+}
+function analyze(text) {
+  var hits = RULES.filter(function(r){ return r.re.test(text); });
+  return { main: hits.length ? hits[0] : UNKNOWN, others: hits.slice(1) };
+}
+var input = document.getElementById("input");
+var hint = document.getElementById("hint");
+var result = document.getElementById("result");
+var reportText = "";
+function run() {
+  var text = input.value.trim();
+  if (!text) { hint.textContent = "先贴一段报错进来，空的本鸡翻不了。"; result.style.display = "none"; return; }
+  hint.textContent = "";
+  var r = analyze(text);
+  document.getElementById("diagName").textContent = r.main.name;
+  document.getElementById("diagScore").textContent = "急救指数 " + r.main.score + " / 5";
+  document.getElementById("humanText").textContent = r.main.human;
+  var ol = document.getElementById("steps"); ol.innerHTML = "";
+  r.main.steps.forEach(function(s){ var li = document.createElement("li"); li.textContent = s; ol.appendChild(li); });
+  var ow = document.getElementById("othersWrap"), ou = document.getElementById("others");
+  ou.innerHTML = "";
+  if (r.others.length) {
+    ow.style.display = "block";
+    r.others.forEach(function(o){ var li = document.createElement("li"); li.textContent = o.name + "（急救指数 " + o.score + "/5）"; ou.appendChild(li); });
+  } else { ow.style.display = "none"; }
+  reportText = "【鸡哥报错翻译】" + r.main.name + "（急救指数 " + r.main.score + "/5）\n"
+    + r.main.human + "\n先查：\n"
+    + r.main.steps.map(function(s,i){ return (i+1) + ". " + s; }).join("\n")
+    + "\n报错原文（已遮罩疑似密钥）：\n" + mask(text).slice(0, 500);
+  document.getElementById("report").textContent = reportText;
+  document.getElementById("copyTip").textContent = "";
+  result.style.display = "block";
+}
+document.getElementById("analyzeBtn").addEventListener("click", run);
+document.getElementById("clearBtn").addEventListener("click", function(){
+  input.value = ""; hint.textContent = ""; result.style.display = "none";
+});
+Array.prototype.forEach.call(document.querySelectorAll("[data-ex]"), function(b){
+  b.addEventListener("click", function(){ input.value = EXAMPLES[b.getAttribute("data-ex")]; run(); });
+});
+document.getElementById("copyBtn").addEventListener("click", function(){
+  var tip = document.getElementById("copyTip");
+  function fallback(){ tip.textContent = "复制没成功，长按/选中上面战报手动复制。"; }
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(reportText).then(function(){ tip.textContent = "复制好了，贴群里去吧。"; }, fallback);
+  } else { fallback(); }
+});
+</script>
+</body>
+</html>
